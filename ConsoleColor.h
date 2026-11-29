@@ -34,18 +34,14 @@ namespace Color {
         SetConsoleWindowInfo(hOut, TRUE, &windowSize);
         hideCursor();
     }
-
     inline void clearScreen() {
         HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
         CONSOLE_SCREEN_BUFFER_INFO csbi;
-        DWORD count;
-        DWORD cellCount;
+        DWORD count, cellCount;
         COORD homeCoords = { 0, 0 };
-
         if (hOut == INVALID_HANDLE_VALUE) return;
         if (!GetConsoleScreenBufferInfo(hOut, &csbi)) return;
         cellCount = csbi.dwSize.X * csbi.dwSize.Y;
-
         FillConsoleOutputCharacter(hOut, (TCHAR)' ', cellCount, homeCoords, &count);
         FillConsoleOutputAttribute(hOut, csbi.wAttributes, cellCount, homeCoords, &count);
         SetConsoleCursorPosition(hOut, homeCoords);

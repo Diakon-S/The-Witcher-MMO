@@ -5,6 +5,7 @@
 #include <algorithm>
 #include "Attributes.h"
 #include "Observer.h"
+#include "Logging.h"
 
 enum class UnitType { Infantry, Scout, Tank, Worker, Medic };
 enum class Faction { North, Nilfgaard, Monsters, Scoiatael, Heroes };
@@ -21,6 +22,7 @@ protected:
     UnitType type;
     Faction faction;
     std::string currentOrder;
+    std::shared_ptr<ILogger> logger_;
 
 public:
     int maxAP = 2;
@@ -32,6 +34,8 @@ public:
 
     virtual ~Unit() = default;
     virtual std::unique_ptr<Unit> clone() const = 0;
+
+    void setLogger(std::shared_ptr<ILogger> logger) { logger_ = logger; }
 
     int getId() const { return id; }
     UnitType getType() const { return type; }
@@ -46,7 +50,11 @@ public:
     bool isDead() const { return health.isDead(); }
     std::string getOrder() const { return currentOrder; }
 
-    void move(int newX, int newY) { posX = newX; posY = newY; currentOrder = "Движется"; }
+    void move(int newX, int newY) {
+        posX = newX; posY = newY; currentOrder = "Движется";
+        if (logger_) logger_->log(LogEvent("INFO", "UNIT", name + " (ID=" + std::to_string(id) + ") moved to " + std::to_string(newX) + "," + std::to_string(newY)));
+    }
+
     void increaseArmor(int amount) { armor.increase(amount); }
     void increaseAttack(int amount) { attack.increase(amount); }
 
@@ -54,19 +62,26 @@ public:
         if (isDead()) return;
         int actualDamage = armor.reduceDamage(damage);
         health.decrease(actualDamage);
+        if (logger_) logger_->log(LogEvent("INFO", "COMBAT", name + " received " + std::to_string(actualDamage) + " damage. HP: " + std::to_string(getHp())));
+
         notify({ UnitEvent::Type::Damaged, id, name, actualDamage });
-        if (isDead()) notify({ UnitEvent::Type::Destroyed, id, name, 0 });
+        if (isDead()) {
+            if (logger_) logger_->log(LogEvent("ALERT", "COMBAT", name + " destroyed!"));
+            notify({ UnitEvent::Type::Destroyed, id, name, 0 });
+        }
     }
 
     void heal(int amount) {
         if (isDead()) return;
         health.increase(amount);
+        if (logger_) logger_->log(LogEvent("INFO", "UNIT", name + " healed by " + std::to_string(amount) + ". HP: " + std::to_string(getHp())));
     }
 
     void resetAP() { currentAP = maxAP; currentOrder = "Ожидает"; }
     void spendAP(int amount) { currentAP = std::max(0, currentAP - amount); }
 };
 
-inline void IObservable::notify(const UnitEvent& event) {
-    for (auto obs : observers) obs->onUnitEvent(event);
+inline std::ostream& operator<<(std::ostream& os, const Unit& u) {
+    os << "[" << u.getSymbol() << "] " << u.getName() << " (ID:" << u.getId() << ") HP:" << u.getHp() << "/" << u.getMaxHp();
+    return os;
 }

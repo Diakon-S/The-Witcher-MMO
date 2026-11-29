@@ -46,3 +46,5 @@ class HealHandler : public Handler { public: HealHandler(GameFacade* f) : Handle
 class BuildHandler : public Handler { public: BuildHandler(GameFacade* f) : Handler(f) {} bool handle(const std::string& cmd) override; };
 class StatsHandler : public Handler { public: StatsHandler(GameFacade* f) : Handler(f) {} bool handle(const std::string& cmd) override; };
 class EndTurnHandler : public Handler { public: EndTurnHandler(GameFacade* f) : Handler(f) {} bool handle(const std::string& cmd) override; };
+class SetLoggerHandler : public Handler { public: SetLoggerHandler(GameFacade* f) : Handler(f) {} bool handle(const std::string& cmd) override; };
+class SetFormatHandler : public Handler { public: SetFormatHandler(GameFacade* f) : Handler(f) {} bool handle(const std::string& cmd) override; };

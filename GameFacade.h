@@ -1,13 +1,18 @@
 #pragma once
 #include "Handler.h"
+#include "Logging.h"
 
 class GameFacade {
 private:
     std::shared_ptr<GameMediator> mediator;
     std::shared_ptr<Handler> handlerChain;
+    std::shared_ptr<LoggingProxy> logger_;
 public:
     GameFacade() {
-        mediator = std::make_shared<GameMediator>();
+        logger_ = std::make_shared<LoggingProxy>(createFormatter("text"));
+        logger_->setLoggerFromString("console");
+
+        mediator = std::make_shared<GameMediator>(logger_);
 
         auto create = std::make_shared<CreateHandler>(this);
         auto move = std::make_shared<MoveHandler>(this);
@@ -17,18 +22,23 @@ public:
         auto build = std::make_shared<BuildHandler>(this);
         auto stats = std::make_shared<StatsHandler>(this);
         auto endturn = std::make_shared<EndTurnHandler>(this);
+        auto setLog = std::make_shared<SetLoggerHandler>(this);
+        auto setFmt = std::make_shared<SetFormatHandler>(this);
 
         create->setNext(move); move->setNext(attack); attack->setNext(collect);
         collect->setNext(heal); heal->setNext(build); build->setNext(stats);
-        stats->setNext(endturn);
+        stats->setNext(endturn); endturn->setNext(setLog); setLog->setNext(setFmt);
 
         handlerChain = create;
     }
 
     std::shared_ptr<GameMediator> getMediator() { return mediator; }
+    std::shared_ptr<LoggingProxy> getLogger() { return logger_; }
+
     void executeCommand(std::shared_ptr<Command> cmd) { cmd->execute(); }
     void processInput(const std::string& input) {
         if (input.empty()) return;
+        if (logger_) logger_->log(LogEvent("INFO", "USER", input));
         if (!handlerChain->handle(input)) {
             std::cout << "Неизвестная команда.\n";
         }
@@ -57,9 +67,7 @@ inline bool CreateHandler::handle(const std::string& cmd) {
         else if (t.size() == 6 && parsePos(t[4], t[5], x, y)) {
             facade_->executeCommand(std::make_shared<CreateUnitCommand>(facade_->getMediator(), f, ut, x, y));
         }
-        else {
-            std::cout << "Ошибка: неверный формат координат.\n";
-        }
+        else { std::cout << "Ошибка: неверный формат координат.\n"; }
         return true;
     }
     return next_ ? next_->handle(cmd) : false;
@@ -101,10 +109,10 @@ inline bool AttackHandler::handle(const std::string& cmd) {
 
 inline bool CollectHandler::handle(const std::string& cmd) {
     auto t = tokenize(cmd);
-    if (t.size() >= 3 && t[0] == "collect") {
+    if (t.size() >= 3 && (t[0] == "collect" || t[0] == "gather")) {
         try {
             int id1 = std::stoi(t[1]);
-            int id2 = std::stoi(t[2]);
+            int id2 = (t.size() > 3 && t[2] == "from") ? std::stoi(t[3]) : std::stoi(t[2]);
             facade_->executeCommand(std::make_shared<CollectResourceCommand>(facade_->getMediator(), id1, id2));
         }
         catch (...) { std::cout << "Ошибка: неверные ID.\n"; }
@@ -167,6 +175,28 @@ inline bool EndTurnHandler::handle(const std::string& cmd) {
     auto t = tokenize(cmd);
     if (t.size() == 1 && t[0] == "end_turn") {
         facade_->executeCommand(std::make_shared<EndTurnCommand>(facade_->getMediator()));
+        return true;
+    }
+    return next_ ? next_->handle(cmd) : false;
+}
+
+inline bool SetLoggerHandler::handle(const std::string& cmd) {
+    auto t = tokenize(cmd);
+    if (t.size() >= 2 && t[0] == "set_logger") {
+        std::string target = t[1];
+        if (target == "file") target += " " + (t.size() > 2 ? t[2] : "game.log");
+        facade_->getLogger()->setLoggerFromString(target);
+        std::cout << "Логгер переключен.\n";
+        return true;
+    }
+    return next_ ? next_->handle(cmd) : false;
+}
+
+inline bool SetFormatHandler::handle(const std::string& cmd) {
+    auto t = tokenize(cmd);
+    if (t.size() >= 2 && t[0] == "set_format") {
+        facade_->getLogger()->setFormatterFromString(t[1]);
+        std::cout << "Формат изменен.\n";
         return true;
     }
     return next_ ? next_->handle(cmd) : false;

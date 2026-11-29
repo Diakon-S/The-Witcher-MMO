@@ -5,6 +5,8 @@
 #include "ConsoleColor.h"
 
 class Terrain {
+protected:
+    std::shared_ptr<ILogger> logger_;
 public:
     virtual ~Terrain() = default;
     virtual bool isPassable(UnitType type) const = 0;
@@ -13,6 +15,7 @@ public:
     virtual char getSymbol() const = 0;
     virtual int getColor() const = 0;
     virtual Terrain* clone() const = 0;
+    virtual void setLogger(std::shared_ptr<ILogger> logger) { logger_ = logger; }
 };
 
 class Plains : public Terrain {
@@ -24,6 +27,7 @@ public:
     int getColor() const override { return Color::Green; }
     Terrain* clone() const override { return new Plains(*this); }
 };
+
 class Swamp : public Terrain {
 public:
     bool isPassable(UnitType) const override { return true; }
@@ -33,6 +37,7 @@ public:
     int getColor() const override { return Color::Blue; }
     Terrain* clone() const override { return new Swamp(*this); }
 };
+
 class Mountains : public Terrain {
 public:
     bool isPassable(UnitType type) const override { return type == UnitType::Scout; }
@@ -42,6 +47,7 @@ public:
     int getColor() const override { return Color::Gray; }
     Terrain* clone() const override { return new Mountains(*this); }
 };
+
 class Forest : public Terrain {
 public:
     bool isPassable(UnitType type) const override { return type != UnitType::Tank; }
@@ -73,4 +79,8 @@ public:
     char getSymbol() const override { return realTerrain->getSymbol(); }
     int getColor() const override { return realTerrain->getColor(); }
     Terrain* clone() const override { return new TerrainProxy(*this); }
+    void setLogger(std::shared_ptr<ILogger> logger) override {
+        Terrain::setLogger(logger);
+        realTerrain->setLogger(logger);
+    }
 };

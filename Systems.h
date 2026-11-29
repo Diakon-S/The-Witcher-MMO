@@ -29,11 +29,15 @@ public:
 };
 
 class CombatSystem {
+private:
+    std::shared_ptr<ILogger> logger_;
 public:
+    CombatSystem(std::shared_ptr<ILogger> logger) : logger_(logger) {}
+
     void resolveCombat(Unit& attacker, Unit& target) {
         int dmg = attacker.getAttack();
+        if (logger_) logger_->log(LogEvent("INFO", "COMBAT", attacker.getName() + " attacks " + target.getName() + " for " + std::to_string(dmg) + " damage."));
         target.takeDamage(dmg);
-        std::cout << attacker.getName() << " атакует " << target.getName() << " на " << dmg << " урона.\n";
     }
 };
 

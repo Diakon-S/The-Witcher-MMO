@@ -34,3 +34,7 @@ public:
     virtual ~IObserver() = default;
     virtual void onUnitEvent(const UnitEvent& event) = 0;
 };
+
+inline void IObservable::notify(const UnitEvent& event) {
+    for (auto obs : observers) obs->onUnitEvent(event);
+}

@@ -17,20 +17,38 @@ private:
     std::vector<std::vector<std::unique_ptr<TerrainProxy>>> terrainMap;
     std::vector<std::vector<std::unique_ptr<NeutralObject>>> neutralMap;
     std::vector<std::vector<std::shared_ptr<Building>>> buildingMap;
+    std::shared_ptr<ILogger> logger_;
 
 public:
     int baseX = 2, baseY = 2;
 
-    GameField(int w, int h) : width(w), height(h) {
+    GameField(int w, int h, std::shared_ptr<ILogger> logger) : width(w), height(h), logger_(logger) {
         grid.resize(height); terrainMap.resize(height); neutralMap.resize(height); buildingMap.resize(height);
         for (int y = 0; y < height; ++y) {
             grid[y].resize(width); terrainMap[y].resize(width); neutralMap[y].resize(width); buildingMap[y].resize(width);
-            for (int x = 0; x < width; ++x) terrainMap[y][x] = std::make_unique<TerrainProxy>(new Plains());
+            for (int x = 0; x < width; ++x) {
+                auto t = new Plains();
+                t->setLogger(logger_);
+                terrainMap[y][x] = std::make_unique<TerrainProxy>(t);
+            }
         }
     }
 
-    void setTerrain(int x, int y, Terrain* terrain) { if (x >= 0 && x < width && y >= 0 && y < height) terrainMap[y][x] = std::make_unique<TerrainProxy>(terrain); }
-    void setNeutralObject(int x, int y, std::unique_ptr<NeutralObject> obj) { if (x >= 0 && x < width && y >= 0 && y < height) neutralMap[y][x] = std::move(obj); }
+    void setTerrain(int x, int y, Terrain* terrain) {
+        if (x >= 0 && x < width && y >= 0 && y < height) {
+            terrain->setLogger(logger_);
+            terrainMap[y][x] = std::make_unique<TerrainProxy>(terrain);
+            if (logger_) logger_->log(LogEvent("INFO", "ENV", "terrain changed at (" + std::to_string(x) + "," + std::to_string(y) + ") to " + std::to_string(terrain->getSymbol())));
+        }
+    }
+
+    void setNeutralObject(int x, int y, std::unique_ptr<NeutralObject> obj) {
+        if (x >= 0 && x < width && y >= 0 && y < height) {
+            obj->setLogger(logger_);
+            neutralMap[y][x] = std::move(obj);
+        }
+    }
+
     void addBuilding(std::shared_ptr<Building> b) { if (b->x >= 0 && b->x < width && b->y >= 0 && b->y < height) buildingMap[b->y][b->x] = b; }
 
     std::shared_ptr<Unit> getUnit(int x, int y) const { if (x >= 0 && x < width && y >= 0 && y < height) return grid[y][x]; return nullptr; }

@@ -18,6 +18,7 @@ private:
     std::shared_ptr<BuildingManager> buildingMgr;
     std::shared_ptr<ResourceSystem> resSys;
     std::shared_ptr<CombatSystem> combSys;
+    std::shared_ptr<ILogger> logger_;
 
     HeroFactory heroFab;
     NorthFactory northFab;
@@ -29,13 +30,13 @@ public:
     int turnCount = 1;
     bool isGameOver = false;
 
-    GameMediator() {
-        base = std::make_shared<Base>(1000, 20, 5);
-        field = std::make_shared<GameField>(40, 30);
+    GameMediator(std::shared_ptr<ILogger> logger) : logger_(logger) {
+        base = std::make_shared<Base>(1000, 20, 5, logger_);
+        field = std::make_shared<GameField>(40, 30, logger_);
         unitMgr = std::make_shared<UnitManager>();
         buildingMgr = std::make_shared<BuildingManager>();
         resSys = std::make_shared<ResourceSystem>();
-        combSys = std::make_shared<CombatSystem>();
+        combSys = std::make_shared<CombatSystem>(logger_);
 
         generateMap();
     }
@@ -75,9 +76,12 @@ public:
         }
 
         unitMgr->nextUnitId++;
+        sharedUnit->setLogger(logger_);
         sharedUnit->subscribe(base.get());
         sharedUnit->notify({ UnitEvent::Type::Created, sharedUnit->getId(), sharedUnit->getName(), 0 });
         unitMgr->allUnits.push_back(sharedUnit);
+
+        if (logger_) logger_->log(LogEvent("INFO", "BASE", "Created unit " + sharedUnit->getName()));
     }
 
     void moveUnit(int id, int x, int y) {
@@ -150,6 +154,7 @@ public:
             r->amount -= amount;
             resSys->addResources(r->type, amount);
             u->notify({ UnitEvent::Type::ResourcesCollected, u->getId(), u->getName(), amount });
+            if (logger_) logger_->log(LogEvent("INFO", "ENV", u->getName() + " gathered " + std::to_string(amount) + " resources."));
         }
         else std::cout << "Ресурс пуст или не найден.\n";
     }
@@ -176,6 +181,7 @@ public:
         field->addBuilding(b);
         u->spendAP(1);
         std::cout << "Построено здание: " << b->symbol << " на " << x << "," << y << "\n";
+        if (logger_) logger_->log(LogEvent("INFO", "BASE", "Started building " + std::string(1, b->symbol) + " at " + std::to_string(x) + "," + std::to_string(y)));
     }
 
     void endTurn() {
