@@ -39,6 +39,7 @@ public:
 
     int getId() const { return id; }
     UnitType getType() const { return type; }
+    Faction getFaction() const { return faction; }
     char getSymbol() const { return symbol; }
     const std::string& getName() const { return name; }
     int getX() const { return posX; }
@@ -79,6 +80,13 @@ public:
 
     void resetAP() { currentAP = maxAP; currentOrder = "ќжидает"; }
     void spendAP(int amount) { currentAP = std::max(0, currentAP - amount); }
+
+    void restoreState(int hp, int arm, int atk, int ap) {
+        health.setValue(hp);
+        armor.setValue(arm);
+        attack.setValue(atk);
+        currentAP = ap;
+    }
 };
 
 inline std::ostream& operator<<(std::ostream& os, const Unit& u) {

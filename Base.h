@@ -1,5 +1,6 @@
 #pragma once
 #include <iostream>
+#include <memory>
 #include "Observer.h"
 #include "Logging.h"
 
@@ -19,6 +20,8 @@ public:
     int getMaxUnits() const { return maxUnits; }
     int getMaxBuildings() const { return maxBuildings; }
     int getHealth() const { return health; }
+    int getCurrentUnits() const { return currentUnitsCount; }
+    int getResources() const { return resourcesGold; }
 
     void takeDamage(int amount) {
         health -= amount;
@@ -33,6 +36,11 @@ public:
         if (event.eventType == UnitEvent::Type::Created) currentUnitsCount++;
         else if (event.eventType == UnitEvent::Type::Destroyed) currentUnitsCount--;
         else if (event.eventType == UnitEvent::Type::ResourcesCollected) resourcesGold += event.value;
+    }
+
+    void restoreState(int units, int gold) {
+        currentUnitsCount = units;
+        resourcesGold = gold;
     }
 
     void printStatus() const {

@@ -57,3 +57,22 @@ public:
     EndTurnCommand(std::shared_ptr<GameMediator> m) : Command(m) {}
     void execute() override { mediator->endTurn(); }
 };
+class SaveCommand : public Command {
+    std::string filename;
+public:
+    SaveCommand(std::shared_ptr<GameMediator> m, std::string f) : Command(m), filename(f) {}
+    void execute() override { mediator->saveGame(filename); }
+};
+class LoadCommand : public Command {
+    std::string filename;
+public:
+    LoadCommand(std::shared_ptr<GameMediator> m, std::string f) : Command(m), filename(f) {}
+    void execute() override {
+        try {
+            mediator->loadGame(filename);
+        }
+        catch (const std::exception& e) {
+            std::cout << "[Îøèáêà] " << e.what() << "\n";
+        }
+    }
+};

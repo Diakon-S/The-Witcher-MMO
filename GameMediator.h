@@ -9,6 +9,8 @@
 #include "GameField.h"
 #include "UnitFactory.h"
 #include "Systems.h"
+#include "Memento.h"
+#include "Serialization.h"
 
 class GameMediator {
 private:
@@ -96,6 +98,17 @@ public:
             field->moveUnit(u->getX(), u->getY(), x, y);
             u->spendAP(1);
             std::cout << "Юнит " << u->getName() << " переместился в " << x << "," << y << ". (Осталось ОД: " << u->currentAP << ")\n";
+
+            if (u->isDead()) {
+                int tx = u->getX(), ty = u->getY();
+                field->removeUnit(tx, ty);
+                unitMgr->allUnits.erase(
+                    std::remove_if(unitMgr->allUnits.begin(), unitMgr->allUnits.end(),
+                        [id](const std::shared_ptr<Unit>& unitPtr) { return unitPtr->getId() == id; }),
+                    unitMgr->allUnits.end()
+                );
+                std::cout << "Юнит " << u->getName() << " погиб от ловушки и удален с поля.\n";
+            }
         }
         catch (const std::exception& e) {
             std::cout << "Ошибка движения: " << e.what() << "\n";
@@ -203,7 +216,7 @@ public:
         if (arg == "units") {
             std::cout << "--- Юниты ---\n";
             for (auto& u : unitMgr->allUnits) {
-                std::cout << "ID:" << u->getId() << " " << u->getName() << " HP:" << u->getHp() << " ОД:" << u->currentAP << "/" << u->maxAP << "\n";
+                std::cout << "ID:" << u->getId() << " " << u->getName() << " HP:" << u->getHp() << " ОД:" << u->currentAP << "/" << u->maxAP << " Pos:" << u->getX() << "," << u->getY() << "\n";
             }
         }
         else if (arg == "resources") resSys->printStats();
@@ -212,5 +225,126 @@ public:
             for (auto& b : buildingMgr->buildings) std::cout << "ID:" << b->id << " Символ:" << b->symbol << "\n";
         }
         else { resSys->printStats(); base->printStatus(); std::cout << "\n"; }
+    }
+
+    GameMemento createMemento() const {
+        GameMemento m;
+        m.baseData = { base->getHealth(), base->getMaxUnits(), base->getMaxBuildings(), base->getCurrentUnits(), base->getResources(), resSys->getResource(ResourceType::Wood), resSys->getResource(ResourceType::Metal), resSys->getResource(ResourceType::Energy) };
+
+        m.progressData.turnCount = turnCount;
+        m.progressData.nextUnitId = unitMgr->nextUnitId;
+        m.progressData.nextBuildingId = buildingMgr->nextBuildingId;
+
+        m.mapData.width = field->getWidth();
+        m.mapData.height = field->getHeight();
+        m.mapData.terrainRows = field->exportMap();
+
+        for (auto& u : unitMgr->allUnits) {
+            UnitData ud;
+            ud.id = u->getId(); ud.name = u->getName();
+            ud.type = static_cast<int>(u->getType());
+            ud.faction = static_cast<int>(u->getFaction());
+            ud.hp = u->getHp(); ud.maxHp = u->getMaxHp();
+            ud.armor = u->getArmor(); ud.attack = u->getAttack();
+            ud.x = u->getX(); ud.y = u->getY();
+            ud.currentAP = u->currentAP; ud.maxAP = u->maxAP;
+            ud.symbol = u->getSymbol();
+            m.unitsData.push_back(ud);
+        }
+
+        for (auto& b : buildingMgr->buildings) {
+            BuildingData bd;
+            bd.id = b->id;
+            bd.type = static_cast<int>(b->type);
+            bd.x = b->x; bd.y = b->y;
+            bd.symbol = b->symbol;
+            m.buildingsData.push_back(bd);
+        }
+
+        for (int y = 0; y < field->getHeight(); ++y) {
+            for (int x = 0; x < field->getWidth(); ++x) {
+                if (auto* n = field->getNeutralObject(x, y)) {
+                    NeutralObjectData nd;
+                    nd.x = x; nd.y = y; nd.symbol = n->getSymbol();
+                    m.neutralObjectsData.push_back(nd);
+                }
+            }
+        }
+
+        return m;
+    }
+
+    void restore(const GameMemento& m) {
+        isGameOver = false;
+        turnCount = m.progressData.turnCount;
+
+        base = std::make_shared<Base>(m.baseData.health, m.baseData.maxUnits, m.baseData.maxBuildings, logger_);
+        base->restoreState(m.baseData.currentUnitsCount, m.baseData.resourcesGold);
+
+        resSys = std::make_shared<ResourceSystem>();
+        resSys->setResources(ResourceType::Wood, m.baseData.wood);
+        resSys->setResources(ResourceType::Metal, m.baseData.metal);
+        resSys->setResources(ResourceType::Energy, m.baseData.energy);
+
+        unitMgr = std::make_shared<UnitManager>();
+        unitMgr->nextUnitId = m.progressData.nextUnitId;
+
+        buildingMgr = std::make_shared<BuildingManager>();
+        buildingMgr->nextBuildingId = m.progressData.nextBuildingId;
+
+        field = std::make_shared<GameField>(m.mapData.width, m.mapData.height, logger_);
+        field->importMap(m.mapData.width, m.mapData.height, m.mapData.terrainRows);
+
+        for (const auto& nd : m.neutralObjectsData) {
+            if (nd.symbol == 'C') field->setNeutralObject(nd.x, nd.y, std::make_unique<TreasureChest>());
+            else if (nd.symbol == 'T') field->setNeutralObject(nd.x, nd.y, std::make_unique<Trap>());
+            else if (nd.symbol == 'A') field->setNeutralObject(nd.x, nd.y, std::make_unique<Altar>());
+            else if (nd.symbol == 'E') field->setNeutralObject(nd.x, nd.y, std::make_unique<EnergySource>());
+        }
+
+        for (const auto& bd : m.buildingsData) {
+            auto b = std::make_shared<Building>(bd.id, static_cast<BuildingType>(bd.type), bd.x, bd.y);
+            buildingMgr->buildings.push_back(b);
+            field->addBuilding(b);
+        }
+
+        HeroFactory hf; NorthFactory nf; NilfgaardFactory nilf; MonsterFactory mf; ScoiataelFactory sf;
+        for (const auto& ud : m.unitsData) {
+            std::unique_ptr<Unit> u = nullptr;
+            Faction f = static_cast<Faction>(ud.faction);
+            UnitType t = static_cast<UnitType>(ud.type);
+            if (f == Faction::Heroes) u = hf.createUnit(t, ud.id, ud.x, ud.y);
+            else if (f == Faction::North) u = nf.createUnit(t, ud.id, ud.x, ud.y);
+            else if (f == Faction::Nilfgaard) u = nilf.createUnit(t, ud.id, ud.x, ud.y);
+            else if (f == Faction::Monsters) u = mf.createUnit(t, ud.id, ud.x, ud.y);
+            else if (f == Faction::Scoiatael) u = sf.createUnit(t, ud.id, ud.x, ud.y);
+
+            if (u) {
+                u->setLogger(logger_);
+                u->restoreState(ud.hp, ud.armor, ud.attack, ud.currentAP);
+                std::shared_ptr<Unit> sharedU = std::move(u);
+                sharedU->subscribe(base.get());
+                unitMgr->allUnits.push_back(sharedU);
+                field->addUnit(sharedU, ud.x, ud.y);
+            }
+        }
+    }
+
+    void saveGame(const std::string& filename) const {
+        GameMemento m = createMemento();
+        GameSaver::save(m, filename);
+        if (logger_) logger_->log(LogEvent("INFO", "SAVE", "Game saved to " + filename));
+    }
+
+    void loadGame(const std::string& filename) {
+        GameMemento m;
+        if (GameLoader::load(m, filename)) {
+            restore(m);
+            if (logger_) logger_->log(LogEvent("INFO", "LOAD", "Game loaded from " + filename));
+        }
+        else {
+            if (logger_) logger_->log(LogEvent("ERROR", "LOAD", "Failed to load " + filename));
+            throw std::runtime_error("Validation failed");
+        }
     }
 };

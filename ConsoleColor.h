@@ -15,7 +15,6 @@ namespace Color {
     const int Cyan = FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_INTENSITY;
 
     inline void set(int colorCode) { SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), colorCode); }
-
     inline void gotoxy(int x, int y) {
         COORD coord = { (SHORT)x, (SHORT)y };
         SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);

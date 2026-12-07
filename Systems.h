@@ -21,6 +21,8 @@ public:
         if (resources[type] >= amount) { resources[type] -= amount; return true; }
         return false;
     }
+    int getResource(ResourceType type) const { return resources.at(type); }
+    void setResources(ResourceType type, int amount) { resources[type] = amount; }
     void printStats() const {
         std::cout << "Ресурсы: Дерево=" << resources.at(ResourceType::Wood)
             << ", Металл=" << resources.at(ResourceType::Metal)

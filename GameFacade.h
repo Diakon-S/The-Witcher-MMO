@@ -24,10 +24,13 @@ public:
         auto endturn = std::make_shared<EndTurnHandler>(this);
         auto setLog = std::make_shared<SetLoggerHandler>(this);
         auto setFmt = std::make_shared<SetFormatHandler>(this);
+        auto save = std::make_shared<SaveHandler>(this);
+        auto load = std::make_shared<LoadHandler>(this);
 
         create->setNext(move); move->setNext(attack); attack->setNext(collect);
         collect->setNext(heal); heal->setNext(build); build->setNext(stats);
         stats->setNext(endturn); endturn->setNext(setLog); setLog->setNext(setFmt);
+        setFmt->setNext(save); save->setNext(load);
 
         handlerChain = create;
     }
@@ -35,7 +38,15 @@ public:
     std::shared_ptr<GameMediator> getMediator() { return mediator; }
     std::shared_ptr<LoggingProxy> getLogger() { return logger_; }
 
+    void saveGame(const std::string& filename) {
+        executeCommand(std::make_shared<SaveCommand>(mediator, filename));
+    }
+    void loadGame(const std::string& filename) {
+        executeCommand(std::make_shared<LoadCommand>(mediator, filename));
+    }
+
     void executeCommand(std::shared_ptr<Command> cmd) { cmd->execute(); }
+
     void processInput(const std::string& input) {
         if (input.empty()) return;
         if (logger_) logger_->log(LogEvent("INFO", "USER", input));
@@ -197,6 +208,24 @@ inline bool SetFormatHandler::handle(const std::string& cmd) {
     if (t.size() >= 2 && t[0] == "set_format") {
         facade_->getLogger()->setFormatterFromString(t[1]);
         std::cout << "Формат изменен.\n";
+        return true;
+    }
+    return next_ ? next_->handle(cmd) : false;
+}
+
+inline bool SaveHandler::handle(const std::string& cmd) {
+    auto t = tokenize(cmd);
+    if (t.size() == 2 && t[0] == "save") {
+        facade_->saveGame(t[1]);
+        return true;
+    }
+    return next_ ? next_->handle(cmd) : false;
+}
+
+inline bool LoadHandler::handle(const std::string& cmd) {
+    auto t = tokenize(cmd);
+    if (t.size() == 2 && t[0] == "load") {
+        facade_->loadGame(t[1]);
         return true;
     }
     return next_ ? next_->handle(cmd) : false;

@@ -34,11 +34,13 @@ public:
         }
     }
 
+    int getWidth() const { return width; }
+    int getHeight() const { return height; }
+
     void setTerrain(int x, int y, Terrain* terrain) {
         if (x >= 0 && x < width && y >= 0 && y < height) {
             terrain->setLogger(logger_);
             terrainMap[y][x] = std::make_unique<TerrainProxy>(terrain);
-            if (logger_) logger_->log(LogEvent("INFO", "ENV", "terrain changed at (" + std::to_string(x) + "," + std::to_string(y) + ") to " + std::to_string(terrain->getSymbol())));
         }
     }
 
@@ -47,6 +49,11 @@ public:
             obj->setLogger(logger_);
             neutralMap[y][x] = std::move(obj);
         }
+    }
+
+    NeutralObject* getNeutralObject(int x, int y) const {
+        if (x >= 0 && x < width && y >= 0 && y < height) return neutralMap[y][x].get();
+        return nullptr;
     }
 
     void addBuilding(std::shared_ptr<Building> b) { if (b->x >= 0 && b->x < width && b->y >= 0 && b->y < height) buildingMap[b->y][b->x] = b; }
@@ -98,5 +105,42 @@ public:
         std::cout << "   ";
         for (int x = 0; x < width; ++x) std::cout << x % 10 << " ";
         std::cout << "  \n";
+    }
+
+    std::vector<std::string> exportMap() const {
+        std::vector<std::string> rows;
+        for (int y = 0; y < height; ++y) {
+            std::string row = "";
+            for (int x = 0; x < width; ++x) row += terrainMap[y][x]->getSymbol();
+            rows.push_back(row);
+        }
+        return rows;
+    }
+
+    void importMap(int w, int h, const std::vector<std::string>& rows) {
+        width = w; height = h;
+
+        grid.clear(); grid.resize(height);
+        terrainMap.clear(); terrainMap.resize(height);
+        neutralMap.clear(); neutralMap.resize(height);
+        buildingMap.clear(); buildingMap.resize(height);
+
+        for (int y = 0; y < height; ++y) {
+            grid[y].resize(width);
+            terrainMap[y].resize(width);
+            neutralMap[y].resize(width);
+            buildingMap[y].resize(width);
+
+            for (int x = 0; x < width; ++x) {
+                char sym = rows[y][x];
+                Terrain* t = nullptr;
+                if (sym == '~') t = new Swamp();
+                else if (sym == '^') t = new Mountains();
+                else if (sym == '&') t = new Forest();
+                else t = new Plains();
+                t->setLogger(logger_);
+                terrainMap[y][x] = std::make_unique<TerrainProxy>(t);
+            }
+        }
     }
 };
